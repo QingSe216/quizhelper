@@ -7,6 +7,8 @@
 
 ## 📢 公告
 
+> 最新公告与讨论：[Discussions · Announcements](https://github.com/QingSe216/quizhelper/discussions/1) ｜ 最新下载：[v0.2.0 Release](https://github.com/QingSe216/quizhelper/releases/tag/v0.2.0)
+
 - **2026-12-27 · v0.2.0 发布**
   - 三套界面风格：Apple（iOS 分组卡片）/ Miuix（澎湃大圆角）/ MD3（Material You 动态取色），支持平滑切换，顶部悬浮窗随风格实时换肤。
   - 首页重排：启动悬浮窗 → 做题速度 → 运行状态。
