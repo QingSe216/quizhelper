@@ -165,7 +165,10 @@ fun QuizStyleDialog(
                         }
                     }
                     AppDivider()
-                    Row(modifier = Modifier.fillMaxWidth().height(44.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(44.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         if (dismissText != null) {
                             Box(
                                 modifier = Modifier
