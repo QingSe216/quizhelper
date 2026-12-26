@@ -20,10 +20,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -40,7 +42,11 @@ import com.example.quizhelper.ui.components.AppSegmented
 import com.example.quizhelper.ui.components.AppSwitch
 import com.example.quizhelper.ui.components.AppTextField
 import com.example.quizhelper.ui.components.AppTextButton
+import com.example.quizhelper.ui.components.QuizStyleDialog
 import com.example.quizhelper.ui.theme.LocalQuizStyle
+import com.example.quizhelper.update.UpdateChecker
+import com.example.quizhelper.update.UpdateResult
+import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -52,6 +58,8 @@ fun SettingsScreen(
     onReset: () -> Unit,
     onOpenDebug: () -> Unit,
     onStyleChange: (UiStyle) -> Unit,
+    onOpenAnnouncement: () -> Unit = {},
+    announcementLoading: Boolean = false,
 ) {
     val style = LocalQuizStyle.current
     // 交叉淡入淡出的新页面在 DataStore 回调前就创建，这里直接用当前主题风格作为选中值，避免选中块先回到旧值再跳回。
@@ -65,6 +73,11 @@ fun SettingsScreen(
     }
     var showKey by remember { mutableStateOf(false) }
     val errors = form.validate()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val appVersion = remember { UpdateChecker.currentVersion(context) }
+    var checkingUpdate by remember { mutableStateOf(false) }
+    var updateResult by remember { mutableStateOf<UpdateResult?>(null) }
 
     Column(
         modifier = modifier
@@ -299,6 +312,153 @@ fun SettingsScreen(
             )
         }
 
+        // ---------- 关于与检查更新 ----------
+        AppCard(spacing = 10.dp) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "关于",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = style.onCard,
+                    )
+                    Text(
+                        text = "答题助手（QuizHelper）",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = style.onCard,
+                    )
+                    Text(
+                        text = "版本 v$appVersion",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = style.secondaryText,
+                        modifier = Modifier.testTag("qh_about_version"),
+                    )
+                }
+                AppSecondaryButton(
+                    text = if (checkingUpdate) "检查中…" else "检查更新",
+                    onClick = {
+                        if (!checkingUpdate) {
+                            checkingUpdate = true
+                            scope.launch {
+                                val result = UpdateChecker.check(context)
+                                checkingUpdate = false
+                                updateResult = result
+                            }
+                        }
+                    },
+                    enabled = !checkingUpdate,
+                    modifier = Modifier.testTag("qh_check_update"),
+                )
+            }
+            Text(
+                text = "基于 Android 无障碍服务 + 大模型（OpenAI 兼容接口）的答题辅助演示项目。仅供学习与技术研究，请勿用于考试作弊或任何违规场景。",
+                style = MaterialTheme.typography.bodySmall,
+                color = style.secondaryText,
+            )
+            AppDivider()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "开源仓库",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = style.onCard,
+                    )
+                    Text(
+                        text = "github.com/QingSe216/quizhelper",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = style.secondaryText,
+                    )
+                }
+                AppTextButton(
+                    text = "在浏览器打开",
+                    onClick = { UpdateChecker.openUrl(context, UpdateChecker.REPO_URL) },
+                    modifier = Modifier.testTag("qh_open_repo"),
+                )
+            }
+            AppDivider()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "公告",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = style.onCard,
+                    )
+                    Text(
+                        text = "查看最新的版本动态与使用提示",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = style.secondaryText,
+                    )
+                }
+                AppTextButton(
+                    text = if (announcementLoading) "获取中…" else "查看公告",
+                    onClick = onOpenAnnouncement,
+                    enabled = !announcementLoading,
+                    modifier = Modifier.testTag("qh_open_announcement"),
+                )
+            }
+        }
+
+        // ---------- 检查更新结果弹窗（三风格统一组件） ----------
+        updateResult?.let { result ->
+            when (result) {
+                is UpdateResult.Available -> QuizStyleDialog(
+                    title = "发现新版本 v${result.release.version}",
+                    subtitle = "当前版本 v${result.current}",
+                    confirmText = "去下载",
+                    onConfirm = {
+                        val url = result.release.apkUrl ?: result.release.releaseUrl
+                        UpdateChecker.openUrl(context, url)
+                        updateResult = null
+                    },
+                    dismissText = "稍后",
+                    onDismiss = { updateResult = null },
+                    onDismissRequest = { updateResult = null },
+                ) {
+                    Text(
+                        text = readableNotes(result.release.notes),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = style.secondaryText,
+                    )
+                }
+                is UpdateResult.UpToDate -> QuizStyleDialog(
+                    title = "已是最新版本",
+                    subtitle = "当前版本 v${result.current}",
+                    confirmText = "知道了",
+                    onConfirm = { updateResult = null },
+                    onDismissRequest = { updateResult = null },
+                ) {
+                    Text(
+                        text = "你正在使用最新版本，无需更新。",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = style.secondaryText,
+                    )
+                }
+                is UpdateResult.Failed -> QuizStyleDialog(
+                    title = "检查更新失败",
+                    confirmText = "知道了",
+                    onConfirm = { updateResult = null },
+                    onDismissRequest = { updateResult = null },
+                ) {
+                    Text(
+                        text = result.message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = style.secondaryText,
+                    )
+                }
+            }
+        }
+
         Text(
             text = "当前生效：${settings.baseUrl} · ${settings.textModel} · ${settings.visionModel}",
             style = MaterialTheme.typography.bodySmall,
@@ -376,4 +536,23 @@ private fun SwitchRow(
             modifier = if (switchTag != null) Modifier.testTag(switchTag) else Modifier,
         )
     }
+}
+
+private fun readableNotes(notes: String): String {
+    val sb = StringBuilder()
+    for (raw in notes.lines()) {
+        var line = raw.trim()
+        if (line.isEmpty()) {
+            if (sb.isNotEmpty() && !sb.endsWith("\n")) sb.append('\n')
+            continue
+        }
+        line = line.replace("**", "")
+        line = line.trimStart('#').trimStart()
+        if (line.startsWith(">")) line = line.trimStart('>').trim()
+        if (line.startsWith("- ") || line.startsWith("* ")) line = "• " + line.substring(2)
+        if (line.isBlank()) continue
+        if (sb.isNotEmpty()) sb.append('\n')
+        sb.append(line)
+    }
+    return sb.toString().trim().ifBlank { "暂无更新说明" }
 }

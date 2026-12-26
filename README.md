@@ -7,8 +7,11 @@
 
 ## 📢 公告
 
-> 最新公告与讨论：[Discussions · Announcements](https://github.com/QingSe216/quizhelper/discussions/1) ｜ 最新下载：[v0.2.0 Release](https://github.com/QingSe216/quizhelper/releases/tag/v0.2.0)
+> 最新公告与讨论：[Discussions · Announcements](https://github.com/QingSe216/quizhelper/discussions/1) ｜ 最新下载：[v0.2.1 Release](https://github.com/QingSe216/quizhelper/releases/tag/v0.2.1)
 
+- **2026-12-27 · v0.2.1 发布**
+  - **关于与检查更新**：设置页新增「关于」卡片（版本号、项目简介、开源仓库入口）与「检查更新」——查询 GitHub 最新 Release，有新版本时弹出更新说明并可直接前往下载 APK。
+  - **应用内公告**：启动时自动拉取最新公告，有新公告时弹窗展示正文与相关链接；也可在「设置 → 关于 → 查看公告」随时回看。
 - **2026-12-27 · v0.2.0 发布**
   - **无障碍读屏**：自动解析当前页面的题干与选项；节点树不可用时自动切换截图 + ML Kit 中文 OCR 兜底（整屏识别 + 选项行裁剪识别）。
   - **大模型解题**：兼容任意 OpenAI Chat Completions 接口，文本 / 视觉模型可分别配置；选择题本地直选快路径 + 逐题决策校验，整卷平均约 6–7 秒/题。
@@ -49,6 +52,10 @@
   - 在无障碍节点树拿不到选项的场景下仍能继续作答。
 - **调试与排障**
   - 设置页内置调试入口，可查看每一步的读屏解析结果、模型决策与执行动作日志。
+- **关于、公告与检查更新**
+  - 设置页展示当前版本号、项目简介与开源仓库入口，点击可在浏览器打开项目主页。
+  - 应用内公告：启动时自动拉取最新公告，出现新公告时弹窗展示正文与相关链接，支持一键打开详情；「设置 → 关于 → 查看公告」可随时查看，拉取失败也有明确提示。
+  - 一键检查 GitHub 最新 Release：有新版本时展示更新说明并可直接前往下载 APK；已是最新或网络异常均有明确提示。
 
 ## 📱 截图
 
@@ -81,6 +88,7 @@ app/src/main/java/com/example/quizhelper/
 ├── overlay/        # 悬浮窗控制器与自绘开关
 ├── perception/     # 节点树提取与 OCR 兜底
 ├── service/        # 无障碍服务
+├── update/         # 检查更新与公告拉取
 └── ui/             # Compose 界面：首页、设置、权限引导与调试页
 ```
 

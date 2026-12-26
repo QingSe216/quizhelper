@@ -1,5 +1,6 @@
 package com.example.quizhelper
 
+import android.content.Context
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -15,7 +16,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,9 +43,13 @@ import com.example.quizhelper.ui.SettingsScreen
 import com.example.quizhelper.ui.components.AppBottomBar
 import com.example.quizhelper.ui.components.BottomNavItem
 import com.example.quizhelper.ui.components.NavGlyphType
+import com.example.quizhelper.ui.components.QuizStyleDialog
 import com.example.quizhelper.ui.theme.LocalQuizStyle
 import com.example.quizhelper.ui.theme.QuizHelperTheme
 import com.example.quizhelper.ui.theme.overlayTokens
+import com.example.quizhelper.update.Announcement
+import com.example.quizhelper.update.AnnouncementFetcher
+import com.example.quizhelper.update.UpdateChecker
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -77,6 +84,41 @@ class MainActivity : ComponentActivity() {
                 // 新旧风格整页交叉淡入淡出：不做颜色插值（避免白↔蓝穿过发灰中间态），
                 // 旧页面淡出的同时新页面淡入，消除单帧硬切的“闪一下”。
                 val backdrop = overlayTokens(applicationContext, effectiveStyle).pageBg
+                // ---------- 应用内公告（提升到风格切换之外，避免换肤时重复拉取） ----------
+                val announcementPrefs = remember {
+                    applicationContext.getSharedPreferences("quiz_helper_announcement", Context.MODE_PRIVATE)
+                }
+                var announcement by remember { mutableStateOf<Announcement?>(null) }
+                var announcementError by remember { mutableStateOf<String?>(null) }
+                var announcementLoading by remember { mutableStateOf(false) }
+                val announcementScope = rememberCoroutineScope()
+                // 启动时拉取公告：只有出现尚未看过的公告 id 才自动弹出。
+                LaunchedEffect(Unit) {
+                    val fetched = AnnouncementFetcher.fetch() ?: return@LaunchedEffect
+                    if (announcementPrefs.getString("seen_id", null) != fetched.id) {
+                        announcement = fetched
+                    }
+                }
+                val dismissAnnouncement: () -> Unit = {
+                    announcement?.let { a ->
+                        announcementPrefs.edit().putString("seen_id", a.id).apply()
+                    }
+                    announcement = null
+                }
+                val openAnnouncement: () -> Unit = {
+                    if (!announcementLoading) {
+                        announcementLoading = true
+                        announcementScope.launch {
+                            val fetched = AnnouncementFetcher.fetch()
+                            announcementLoading = false
+                            if (fetched == null) {
+                                announcementError = "暂时无法获取公告，请检查网络后重试。"
+                            } else {
+                                announcement = fetched
+                            }
+                        }
+                    }
+                }
                 Box(modifier = Modifier.fillMaxSize().background(backdrop)) {
                     AnimatedContent(
                         targetState = effectiveStyle,
@@ -95,6 +137,12 @@ class MainActivity : ComponentActivity() {
                                 showDebug = showDebug,
                                 onShowDebugChange = { showDebug = it },
                                 onStyleSelected = { effectiveStyle = it },
+                                announcement = announcement,
+                                announcementError = announcementError,
+                                announcementLoading = announcementLoading,
+                                onDismissAnnouncement = dismissAnnouncement,
+                                onClearAnnouncementError = { announcementError = null },
+                                onOpenAnnouncement = openAnnouncement,
                             )
                         }
                     }
@@ -114,6 +162,12 @@ private fun QuizHelperApp(
     showDebug: Boolean,
     onShowDebugChange: (Boolean) -> Unit,
     onStyleSelected: (UiStyle) -> Unit,
+    announcement: Announcement?,
+    announcementError: String?,
+    announcementLoading: Boolean,
+    onDismissAnnouncement: () -> Unit,
+    onClearAnnouncementError: () -> Unit,
+    onOpenAnnouncement: () -> Unit,
 ) {
     val context = LocalContext.current
     val style = LocalQuizStyle.current
@@ -146,43 +200,90 @@ private fun QuizHelperApp(
         }
     }
 
-    if (showDebug) {
-        Scaffold(containerColor = style.pageBg) { innerPadding ->
-            DebugScreen(
-                modifier = Modifier.padding(innerPadding),
-                onBack = { onShowDebugChange(false) },
-            )
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (showDebug) {
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = style.pageBg,
+            ) { innerPadding ->
+                DebugScreen(
+                    modifier = Modifier.padding(innerPadding),
+                    onBack = { onShowDebugChange(false) },
+                )
+            }
+        } else {
+            Scaffold(
+                modifier = Modifier.fillMaxSize().semantics { testTagsAsResourceId = true },
+                containerColor = style.pageBg,
+                bottomBar = {
+                    AppBottomBar(
+                        items = AppTab.entries.map { BottomNavItem(value = it, label = it.label, glyph = it.glyph) },
+                        selected = tab,
+                        onSelect = onSelectTab,
+                    )
+                },
+            ) { innerPadding ->
+                when (tab) {
+                    AppTab.HOME -> HomeScreen(
+                        settings = settings,
+                        modifier = Modifier.padding(innerPadding),
+                        onSpeedChange = saveSpeed,
+                    )
+                    AppTab.SETUP -> OnboardingScreen(
+                        settings = settings,
+                        modifier = Modifier.padding(innerPadding),
+                        onOpenSettings = { onSelectTab(AppTab.SETTINGS) },
+                    )
+                    AppTab.SETTINGS -> SettingsScreen(
+                        settings = settings,
+                        modifier = Modifier.padding(innerPadding),
+                        onSave = saveSettings,
+                        onReset = resetSettings,
+                        onOpenDebug = { onShowDebugChange(true) },
+                        onStyleChange = changeStyle,
+                        onOpenAnnouncement = onOpenAnnouncement,
+                        announcementLoading = announcementLoading,
+                    )
+                }
+            }
         }
-    } else {
-        Scaffold(
-            modifier = Modifier.semantics { testTagsAsResourceId = true },
-            containerColor = style.pageBg,
-            bottomBar = {
-                AppBottomBar(
-                    items = AppTab.entries.map { BottomNavItem(value = it, label = it.label, glyph = it.glyph) },
-                    selected = tab,
-                    onSelect = onSelectTab,
+
+        // ---------- 公告弹窗 ----------
+        announcement?.let { a ->
+            QuizStyleDialog(
+                title = a.title,
+                subtitle = a.date.takeIf { it.isNotBlank() },
+                confirmText = "知道了",
+                onConfirm = onDismissAnnouncement,
+                onDismissRequest = onDismissAnnouncement,
+                actionText = a.linkUrl?.let { a.linkText ?: "查看详情" },
+                onAction = a.linkUrl?.let { url ->
+                    {
+                        UpdateChecker.openUrl(context, url)
+                        onDismissAnnouncement()
+                    }
+                },
+            ) {
+                Text(
+                    text = AnnouncementFetcher.readableBody(a.body).ifBlank { "暂无公告内容" },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = style.secondaryText,
                 )
-            },
-        ) { innerPadding ->
-            when (tab) {
-                AppTab.HOME -> HomeScreen(
-                    settings = settings,
-                    modifier = Modifier.padding(innerPadding),
-                    onSpeedChange = saveSpeed,
-                )
-                AppTab.SETUP -> OnboardingScreen(
-                    settings = settings,
-                    modifier = Modifier.padding(innerPadding),
-                    onOpenSettings = { onSelectTab(AppTab.SETTINGS) },
-                )
-                AppTab.SETTINGS -> SettingsScreen(
-                    settings = settings,
-                    modifier = Modifier.padding(innerPadding),
-                    onSave = saveSettings,
-                    onReset = resetSettings,
-                    onOpenDebug = { onShowDebugChange(true) },
-                    onStyleChange = changeStyle,
+            }
+        }
+
+        // ---------- 获取公告失败提示 ----------
+        announcementError?.let { message ->
+            QuizStyleDialog(
+                title = "公告",
+                confirmText = "知道了",
+                onConfirm = onClearAnnouncementError,
+                onDismissRequest = onClearAnnouncementError,
+            ) {
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = style.secondaryText,
                 )
             }
         }
