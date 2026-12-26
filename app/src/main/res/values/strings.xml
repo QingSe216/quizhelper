@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">答题助手</string>
+    <string name="accessibility_service_label">答题助手 · 屏幕读取与操作</string>
+    <string name="accessibility_service_description">读取当前页面的题目与选项文字，并在你开启自动答题后模拟点击选项和“下一题”按钮。服务只在你主动开启后工作。</string>
+</resources>

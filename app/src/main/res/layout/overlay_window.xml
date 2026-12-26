@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:id="@+id/overlay_pill"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@drawable/overlay_pill_bg"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="10dp"
+        android:paddingTop="4dp"
+        android:paddingEnd="6dp"
+        android:paddingBottom="4dp">
+
+        <View
+            android:id="@+id/overlay_dot"
+            android:layout_width="8dp"
+            android:layout_height="8dp"
+            android:background="@drawable/overlay_dot" />
+
+        <TextView
+            android:id="@+id/overlay_pill_text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:maxLines="1"
+            android:text="答题助手 · 待机"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp" />
+
+        <com.example.quizhelper.overlay.ToggleSwitchView
+            android:id="@+id/overlay_switch"
+            android:layout_width="40dp"
+            android:layout_height="22dp"
+            android:layout_marginStart="8dp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/overlay_card"
+        android:layout_width="260dp"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:background="@drawable/overlay_card_bg"
+        android:elevation="6dp"
+        android:orientation="vertical"
+        android:padding="10dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/overlay_card_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="待机"
+            android:textColor="#111827"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/overlay_card_answer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="答案：尚无"
+            android:textColor="#2F80ED"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/overlay_card_action"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:text="最近动作：—"
+            android:textColor="#6B7280"
+            android:textSize="11sp" />
+
+        <TextView
+            android:id="@+id/overlay_card_message"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:ellipsize="end"
+            android:maxLines="3"
+            android:textColor="#B45309"
+            android:textSize="11sp"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/overlay_card_hint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="轻点胶囊展开/收起，按住可拖动；右侧开关控制自动答题"
+            android:textColor="#9CA3AF"
+            android:textSize="10sp" />
+    </LinearLayout>
+</LinearLayout>
