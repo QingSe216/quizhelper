@@ -55,7 +55,7 @@ import kotlin.math.roundToInt
 
 /** 首页“做题速度”滑块的三档：low / high / max，对应步间延时（毫秒）。 */
 private val SPEED_LABELS = listOf("low", "high", "max")
-private val SPEED_DELAYS_MS = listOf(1200, 800, 300)
+private val SPEED_DELAYS_MS = listOf(1000, 500, 150)
 
 private fun speedLevelOf(stepDelayMs: Int): Int =
     SPEED_DELAYS_MS.indices.minByOrNull { abs(SPEED_DELAYS_MS[it] - stepDelayMs) } ?: 1
@@ -150,7 +150,7 @@ fun HomeScreen(
                 text = when (speedLevel) {
                     0 -> "慢速：步间等待更长，适合页面加载较慢的页面，最稳妥"
                     1 -> "快速：默认速度，兼顾速度与稳定"
-                    else -> "极速：步间延时最短（题目切换很慢时可能多等一轮）"
+                    else -> "极速：等待最短，页面出现变化后立即继续（切换很慢时会多等一轮）"
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = style.secondaryText,

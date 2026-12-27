@@ -103,7 +103,7 @@ object QuizEngine {
         )
         job = scope.launch {
             try {
-                delay(400)
+                delay(120)
                 runLoop(settings)
             } catch (e: CancellationException) {
                 throw e
@@ -398,7 +398,7 @@ object QuizEngine {
                         autoFinishScrolls = 0
                         _state.update { it.copy(lastAction = "点击「$label」 → ${outcome.summary}") }
                         _state.update { it.copy(phase = EnginePhase.WAIT, message = "第 $step 步：等待界面稳定…") }
-                        waitForUiSettled(settings.stepDelayMs)
+                        waitForUiSettled(settings.stepDelayMs, signature, expectChange = true)
                         continue
                     }
                     if (nextButton == null && submitButton == null) {
@@ -484,7 +484,12 @@ object QuizEngine {
 
             // ---------- 5. 等待界面稳定 ----------
             _state.update { it.copy(phase = EnginePhase.WAIT, message = "第 $step 步：等待界面稳定…") }
-            waitForUiSettled(settings.stepDelayMs)
+            // 导航类动作（下一题 / 提交 / 关闭弹窗 / 滑动 / 返回 / 输入）以页面真正变化为准，避免切页慢时重复点击
+            val expectUiChange = decision.action == ActionType.SCROLL ||
+                decision.action == ActionType.BACK ||
+                decision.action == ActionType.INPUT_TEXT ||
+                decision.target == "next" || decision.target == "submit" || decision.target == "popup_close"
+            waitForUiSettled(settings.stepDelayMs, signature, expectChange = expectUiChange)
         }
 
     }
@@ -744,19 +749,51 @@ object QuizEngine {
         return last ?: ScreenSnapshot(System.currentTimeMillis(), "", null, 0, 0, emptyList(), false, "无法抓取屏幕")
     }
 
-    private suspend fun waitForUiSettled(baseDelayMs: Int) {
-        delay(baseDelayMs.coerceIn(100, 3000).toLong())
-        var previous: Int? = null
-        val deadline = SystemClock.elapsedRealtime() + 1500L
-        while (SystemClock.elapsedRealtime() < deadline) {
+    /**
+     * 等待界面稳定（轮询间隔 70ms，取代固定 200ms 粗轮询，单步可省约 0.3~0.4s）：
+     * - expectChange=true（点下一题/提交/关闭弹窗/滑动/返回）：轮询到页面内容发生变化且稳定后立即继续，
+     *   页面迟迟没变化时最多等 1.5s 再继续，避免页面切换较慢时重复点击同一按钮；
+     * - expectChange=false（点选项/输入等可能不改变节点树）：先走完步间延时，再连续两次快照一致即继续。
+     */
+    private suspend fun waitForUiSettled(
+        baseDelayMs: Int,
+        previousSignature: Int? = null,
+        expectChange: Boolean = false,
+    ) {
+        val minWait = baseDelayMs.coerceIn(60, 3000).toLong()
+        val start = SystemClock.elapsedRealtime()
+        if (expectChange && previousSignature != null) {
+            val deadline = start + 1500L
+            var last: Int? = null
+            while (true) {
+                val snapshot = withContext(Dispatchers.Main.immediate) { ScreenSnapshotter.captureNow() }
+                val now = SystemClock.elapsedRealtime()
+                if (snapshot.error == null) {
+                    val sig = pageSignature(filterEngineElements(snapshot.elements))
+                    if (sig != previousSignature && sig == last) return
+                    last = sig
+                }
+                if (now >= deadline) {
+                    val remain = minWait - (now - start)
+                    if (remain > 0) delay(remain)
+                    return
+                }
+                delay(70)
+            }
+        }
+        // 不期待页面变化：先走完步间延时（留出 80ms 给最后两次快照采样），再采样确认稳定
+        val preDelay = minWait - 80L
+        if (preDelay > 0) delay(preDelay)
+        var last: Int? = null
+        while (true) {
             val snapshot = withContext(Dispatchers.Main.immediate) { ScreenSnapshotter.captureNow() }
             if (snapshot.error == null) {
-                val filtered = filterEngineElements(snapshot.elements)
-                val signature = pageSignature(filtered)
-                if (signature == previous) break
-                previous = signature
+                val sig = pageSignature(filterEngineElements(snapshot.elements))
+                if (sig == last) return
+                last = sig
             }
-            delay(200)
+            if (SystemClock.elapsedRealtime() - start >= minWait + 1500L) return
+            delay(70)
         }
     }
 

@@ -31,7 +31,16 @@ class SettingsRepository(context: Context) {
                 visionModel = prefs[Keys.VISION_MODEL] ?: defaults.visionModel,
                 supportsVision = prefs[Keys.SUPPORTS_VISION] ?: defaults.supportsVision,
                 confidenceThreshold = prefs[Keys.CONFIDENCE] ?: defaults.confidenceThreshold,
-                stepDelayMs = prefs[Keys.STEP_DELAY] ?: defaults.stepDelayMs,
+                // 兼容旧版三档取值（1200 / 800 / 300），升级后映射到新版三档（1000 / 500 / 150）
+                stepDelayMs = (prefs[Keys.STEP_DELAY] ?: defaults.stepDelayMs).let { raw ->
+                    when (raw) {
+                        1200 -> 1000
+                        800 -> 500
+                        300 -> 150
+                        else -> raw
+                    }
+                },
+                disableThinking = prefs[Keys.DISABLE_THINKING] ?: defaults.disableThinking,
                 submitAnswers = prefs[Keys.SUBMIT_ANSWERS] ?: defaults.submitAnswers,
                 screenshotFallback = prefs[Keys.SCREENSHOT_FALLBACK] ?: defaults.screenshotFallback,
                 debugLogging = prefs[Keys.DEBUG_LOGGING] ?: defaults.debugLogging,
@@ -49,6 +58,7 @@ class SettingsRepository(context: Context) {
             prefs[Keys.SUPPORTS_VISION] = value.supportsVision
             prefs[Keys.CONFIDENCE] = value.confidenceThreshold
             prefs[Keys.STEP_DELAY] = value.stepDelayMs
+            prefs[Keys.DISABLE_THINKING] = value.disableThinking
             prefs[Keys.SUBMIT_ANSWERS] = value.submitAnswers
             prefs[Keys.SCREENSHOT_FALLBACK] = value.screenshotFallback
             prefs[Keys.DEBUG_LOGGING] = value.debugLogging
@@ -68,6 +78,7 @@ class SettingsRepository(context: Context) {
         val SUPPORTS_VISION = booleanPreferencesKey("supports_vision")
         val CONFIDENCE = floatPreferencesKey("confidence_threshold")
         val STEP_DELAY = intPreferencesKey("step_delay_ms")
+        val DISABLE_THINKING = booleanPreferencesKey("disable_thinking")
         val SUBMIT_ANSWERS = booleanPreferencesKey("submit_answers")
         val SCREENSHOT_FALLBACK = booleanPreferencesKey("screenshot_fallback")
         val DEBUG_LOGGING = booleanPreferencesKey("debug_logging")

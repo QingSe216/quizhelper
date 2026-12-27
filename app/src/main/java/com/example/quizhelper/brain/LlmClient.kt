@@ -25,43 +25,39 @@ object LlmClient {
     private const val READ_TIMEOUT_MS = 45_000
     private const val MAX_ATTEMPTS = 3
 
+    // 已确认不接受 enable_thinking 参数的「接口|模型」组合（避免每次都多一次失败请求）
+    private val thinkingParamUnsupported = java.util.Collections.synchronizedSet(HashSet<String>())
+
     suspend fun chat(
         settings: AppSettings,
         messages: List<ChatMessage>,
         temperature: Double = 0.1,
     ): String = withContext(Dispatchers.IO) {
         val endpoint = chatEndpoint(settings.baseUrl)
-        val body = JSONObject().apply {
-            put("model", settings.textModel)
-            put("stream", false)
-            put("temperature", temperature)
-            put(
-                "messages",
-                JSONArray().apply {
-                    messages.forEach { message ->
-                        put(
-                            JSONObject().apply {
-                                put("role", message.role)
-                                put("content", message.content)
-                            },
-                        )
-                    }
-                },
-            )
-        }.toString()
-
+        val chatKey = endpoint + "|" + settings.textModel
+        var useDisableThinking = settings.disableThinking && !thinkingParamUnsupported.contains(chatKey)
         var lastError: String? = null
-        for (attempt in 1..MAX_ATTEMPTS) {
+        var attempt = 1
+        while (attempt <= MAX_ATTEMPTS) {
             if (attempt > 1) delay(800L * (attempt - 1))
+            val body = buildRequestBody(settings, messages, temperature, useDisableThinking)
             val response = try {
                 post(endpoint, settings.apiKey, body)
             } catch (e: IOException) {
                 lastError = "网络请求失败：${e.message ?: e.javaClass.simpleName}"
                 Log.w(TAG, "attempt $attempt io error: ${e.message}")
+                attempt++
                 continue
             }
             if (response.code in 200..299) {
                 return@withContext parseContent(response.body)
+            }
+            // 部分 OpenAI 兼容服务不接受 enable_thinking：识别后记住并立即去掉该参数重试，不消耗重试次数
+            if (useDisableThinking && response.code in 400..499 && thinkingParamRejected(response.body)) {
+                thinkingParamUnsupported.add(chatKey)
+                useDisableThinking = false
+                Log.i(TAG, "endpoint rejects enable_thinking (HTTP ${response.code}), retry without it")
+                continue
             }
             val detail = extractErrorMessage(response.body)
             val suffix = if (detail != null) "：$detail" else ""
@@ -71,6 +67,7 @@ object LlmClient {
                 response.code == 429 || response.code >= 500 -> {
                     lastError = "模型服务返回 HTTP ${response.code}$suffix"
                     Log.w(TAG, "attempt $attempt http ${response.code}: $detail")
+                    attempt++
                     continue
                 }
                 else -> throw LlmException("模型服务返回 HTTP ${response.code}$suffix")
@@ -79,6 +76,37 @@ object LlmClient {
         throw LlmException(lastError ?: "模型服务请求失败")
     }
 
+    private fun buildRequestBody(
+        settings: AppSettings,
+        messages: List<ChatMessage>,
+        temperature: Double,
+        disableThinking: Boolean,
+    ): String = JSONObject().apply {
+        put("model", settings.textModel)
+        put("stream", false)
+        put("temperature", temperature)
+        if (disableThinking) put("enable_thinking", false)
+        put(
+            "messages",
+            JSONArray().apply {
+                messages.forEach { message ->
+                    put(
+                        JSONObject().apply {
+                            put("role", message.role)
+                            put("content", message.content)
+                        },
+                    )
+                }
+            },
+        )
+    }.toString()
+
+    /** 判断 4xx 响应是否因为服务端不认识 enable_thinking 参数。 */
+    private fun thinkingParamRejected(body: String): Boolean {
+        val text = body.lowercase()
+        return text.contains("enable_thinking") || text.contains("unrecognized") || text.contains("unknown") ||
+            text.contains("extra") || text.contains("not permitted") || text.contains("unsupported")
+    }
     private data class HttpResponse(val code: Int, val body: String)
 
     private fun post(endpoint: String, apiKey: String, body: String): HttpResponse {

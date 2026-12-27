@@ -11,7 +11,9 @@ data class AppSettings(
     val visionModel: String = "",
     val supportsVision: Boolean = false,
     val confidenceThreshold: Float = 0.7f,
-    val stepDelayMs: Int = 800,
+    val stepDelayMs: Int = 500,
+    /** 极速解题：请求携带 enable_thinking=false，关闭模型思考过程以加快响应。 */
+    val disableThinking: Boolean = true,
     val submitAnswers: Boolean = true,
     val screenshotFallback: Boolean = true,
     val debugLogging: Boolean = false,
