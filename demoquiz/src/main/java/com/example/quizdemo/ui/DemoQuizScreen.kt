@@ -107,7 +107,7 @@ object DemoQuizBank {
         DemoQuestion("世界上最大的大洋是？", listOf("大西洋", "印度洋", "太平洋", "北冰洋"), 2),
         DemoQuestion("人体的正常体温大约是多少？", listOf("32℃", "37℃", "42℃", "28℃"), 1),
         DemoQuestion("“谁知盘中餐，粒粒皆辛苦”出自哪首诗？", listOf("《悯农》", "《静夜思》", "《春晓》", "《登鹳雀楼》"), 0),
-        DemoQuestion("下列哪个是二元一次方程？", listOf("x² + 1 = 0", "2x + 3 = 5", "1/x = 2", "x³ = 8"), 1),
+        DemoQuestion("下列哪个是二元一次方程？", listOf("x² + 1 = 0", "2x + 3y = 5", "1/x = 2", "x³ = 8"), 1),
         DemoQuestion("“光年”是什么单位？", listOf("时间", "长度", "速度", "质量"), 1),
         DemoQuestion("农历新年又称什么节？", listOf("端午节", "中秋节", "春节", "重阳节"), 2),
         DemoQuestion("下列哪种动物属于两栖动物？", listOf("青蛙", "蜥蜴", "蛇", "乌龟"), 0),

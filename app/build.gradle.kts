@@ -13,8 +13,8 @@ android {
         applicationId = "com.example.quizhelper"
         minSdk = 30
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.2.2"
+        versionCode = 5
+        versionName = "0.2.3"
 
         // 真机都是 arm64-v8a：只打包 arm64 的 ML Kit OCR 原生库，去掉 x86/x86_64/armeabi-v7a 约 29MB。
         ndk {

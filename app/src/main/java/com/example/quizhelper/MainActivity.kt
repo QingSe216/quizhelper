@@ -192,6 +192,12 @@ private fun QuizHelperApp(
             repository.save(current.copy(stepDelayMs = delayMs))
         }
     }
+    val saveDisableThinking: (Boolean) -> Unit = { enabled ->
+        scope.launch {
+            val current = repository.settings.first()
+            repository.save(current.copy(disableThinking = enabled))
+        }
+    }
     val changeStyle: (UiStyle) -> Unit = { styleChoice ->
         onStyleSelected(styleChoice)
         scope.launch {
@@ -228,6 +234,7 @@ private fun QuizHelperApp(
                         settings = settings,
                         modifier = Modifier.padding(innerPadding),
                         onSpeedChange = saveSpeed,
+                        onDisableThinkingChange = saveDisableThinking,
                     )
                     AppTab.SETUP -> OnboardingScreen(
                         settings = settings,

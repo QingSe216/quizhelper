@@ -45,6 +45,7 @@ import com.example.quizhelper.data.AppSettings
 import com.example.quizhelper.data.UiStyle
 import com.example.quizhelper.overlay.OverlayController
 import com.example.quizhelper.ui.components.AppCard
+import com.example.quizhelper.ui.components.AppDivider
 import com.example.quizhelper.ui.components.AppHeader
 import com.example.quizhelper.ui.components.AppSecondaryButton
 import com.example.quizhelper.ui.components.AppSwitch
@@ -65,6 +66,7 @@ fun HomeScreen(
     settings: AppSettings,
     modifier: Modifier = Modifier,
     onSpeedChange: (Int) -> Unit,
+    onDisableThinkingChange: (Boolean) -> Unit = {},
 ) {
     val style = LocalQuizStyle.current
     val permissionState = rememberRuntimePermissionState()
@@ -155,6 +157,30 @@ fun HomeScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = style.secondaryText,
             )
+            AppDivider()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "极速解题",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = style.onCard,
+                    )
+                    Text(
+                        text = "关闭模型思考过程（enable_thinking=false），解题响应更快；复杂推理题可关闭恢复思考，不支持该参数的接口会自动忽略。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = style.secondaryText,
+                    )
+                }
+                AppSwitch(
+                    checked = settings.disableThinking,
+                    onCheckedChange = onDisableThinkingChange,
+                    modifier = Modifier.testTag("qh_disable_thinking"),
+                )
+            }
         }
 
         AppCard(spacing = 12.dp) {

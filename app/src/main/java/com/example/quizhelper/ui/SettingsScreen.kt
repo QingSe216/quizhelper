@@ -207,14 +207,6 @@ fun SettingsScreen(
                 range = 100f..2000f,
                 onChange = { form = form.copy(stepDelayMs = it.roundToInt()) },
             )
-            SwitchRow(
-                title = "极速解题",
-                description = "请求携带 enable_thinking=false，关闭模型思考过程，解题响应更快；复杂推理题可关闭本开关恢复思考。不支持该参数的接口会自动忽略。",
-                checked = form.disableThinking,
-                onChange = { form = form.copy(disableThinking = it) },
-                switchTag = "qh_disable_thinking",
-            )
-
             AppDivider()
 
             Text(
