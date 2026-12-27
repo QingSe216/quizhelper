@@ -17,6 +17,7 @@ data class ReleaseInfo(
     val notes: String,
     val releaseUrl: String,
     val apkUrl: String?,
+    val apkSize: Long = 0L,
 )
 
 sealed interface UpdateResult {
@@ -58,12 +59,14 @@ object UpdateChecker {
                 val tag = json.optString("tag_name")
                 val version = tag.trimStart('v', 'V')
                 var apkUrl: String? = null
+                var apkSize = 0L
                 val assets = json.optJSONArray("assets")
                 if (assets != null) {
                     for (i in 0 until assets.length()) {
                         val a = assets.getJSONObject(i)
                         if (a.optString("name").endsWith(".apk", ignoreCase = true)) {
                             apkUrl = a.optString("browser_download_url").ifBlank { null }
+                            apkSize = a.optLong("size")
                             break
                         }
                     }
@@ -75,6 +78,7 @@ object UpdateChecker {
                     notes = json.optString("body"),
                     releaseUrl = json.optString("html_url").ifBlank { "$REPO_URL/releases" },
                     apkUrl = apkUrl,
+                    apkSize = apkSize,
                 )
                 val current = currentVersion(context)
                 if (compareVersions(version, current) > 0) {

@@ -1,6 +1,8 @@
 package com.example.quizhelper.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -24,6 +27,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -44,9 +48,17 @@ import com.example.quizhelper.ui.components.AppTextField
 import com.example.quizhelper.ui.components.AppTextButton
 import com.example.quizhelper.ui.components.QuizStyleDialog
 import com.example.quizhelper.ui.theme.LocalQuizStyle
+import com.example.quizhelper.update.DownloadProgress
+import com.example.quizhelper.update.ReleaseInfo
 import com.example.quizhelper.update.UpdateChecker
+import com.example.quizhelper.update.UpdateDownloader
+import com.example.quizhelper.update.UpdateInstaller
 import com.example.quizhelper.update.UpdateResult
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
+import java.io.File
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -78,6 +90,82 @@ fun SettingsScreen(
     val appVersion = remember { UpdateChecker.currentVersion(context) }
     var checkingUpdate by remember { mutableStateOf(false) }
     var updateResult by remember { mutableStateOf<UpdateResult?>(null) }
+    var downloading by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableStateOf(DownloadProgress()) }
+    var downloadError by remember { mutableStateOf<String?>(null) }
+    var downloadDoneFile by remember { mutableStateOf<File?>(null) }
+    var downloadRelease by remember { mutableStateOf<ReleaseInfo?>(null) }
+    var installPermissionNeeded by remember { mutableStateOf(false) }
+    var downloadJob by remember { mutableStateOf<Job?>(null) }
+
+    fun resetDownloadState() {
+        val job = downloadJob
+        downloadJob = null
+        job?.cancel()
+        downloading = false
+        downloadError = null
+        downloadDoneFile = null
+        downloadRelease = null
+        installPermissionNeeded = false
+        downloadProgress = DownloadProgress()
+    }
+
+    fun tryInstall(file: File) {
+        if (!UpdateInstaller.canInstall(context)) {
+            installPermissionNeeded = true
+            UpdateInstaller.openInstallPermissionSettings(context)
+            return
+        }
+        if (UpdateInstaller.install(context, file)) {
+            resetDownloadState()
+        } else {
+            downloadError = "无法调起系统安装器，请手动安装：${file.absolutePath}"
+        }
+    }
+
+    fun startDownload(release: ReleaseInfo) {
+        val url = release.apkUrl ?: release.releaseUrl
+        val oldJob = downloadJob
+        downloadJob = null
+        oldJob?.cancel()
+        updateResult = null
+        downloadRelease = release
+        downloadError = null
+        downloadDoneFile = null
+        installPermissionNeeded = false
+        downloading = true
+        downloadProgress = DownloadProgress(
+            downloaded = 0L,
+            total = release.apkSize,
+            bytesPerSecond = 0L,
+            source = "正在测速选择最快镜像…",
+            threads = UpdateDownloader.THREAD_COUNT,
+        )
+        downloadJob = scope.launch {
+            val self = currentCoroutineContext()[Job]
+            try {
+                val result = UpdateDownloader.download(
+                    context = context,
+                    apkUrl = url,
+                    destFile = UpdateInstaller.apkFile(context, release.version),
+                    onProgress = { p -> if (downloadJob === self) downloadProgress = p },
+                )
+                if (downloadJob === self) {
+                    downloading = false
+                    downloadDoneFile = result.file
+                    installPermissionNeeded = !UpdateInstaller.canInstall(context)
+                }
+            } catch (e: CancellationException) {
+                if (downloadJob === self) downloading = false
+                throw e
+            } catch (e: Exception) {
+                if (downloadJob === self) {
+                    downloading = false
+                    downloadError = e.message ?: e.javaClass.simpleName
+                }
+            }
+        }
+    }
 
     Column(
         modifier = modifier
@@ -415,11 +503,7 @@ fun SettingsScreen(
                     title = "发现新版本 v${result.release.version}",
                     subtitle = "当前版本 v${result.current}",
                     confirmText = "去下载",
-                    onConfirm = {
-                        val url = result.release.apkUrl ?: result.release.releaseUrl
-                        UpdateChecker.openUrl(context, url)
-                        updateResult = null
-                    },
+                    onConfirm = { startDownload(result.release) },
                     dismissText = "稍后",
                     onDismiss = { updateResult = null },
                     onDismissRequest = { updateResult = null },
@@ -455,6 +539,98 @@ fun SettingsScreen(
                         color = style.secondaryText,
                     )
                 }
+            }
+        }
+
+        // ---------- 应用内下载 / 安装弹窗 ----------
+        if (downloading && downloadRelease != null) {
+            val release = downloadRelease!!
+            val p = downloadProgress
+            val releasedTotal = if (p.total > 0L) p.total else release.apkSize
+            QuizStyleDialog(
+                title = "正在下载 v${release.version}",
+                subtitle = p.source.ifBlank { "正在测速选择最快镜像…" },
+                confirmText = "取消下载",
+                onConfirm = { resetDownloadState() },
+                onDismissRequest = { resetDownloadState() },
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(style.separator),
+                    ) {
+                        if (p.fraction > 0f) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(p.fraction)
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(style.accent),
+                            )
+                        }
+                    }
+                    Text(
+                        text = if (releasedTotal > 0L) {
+                            "${p.percent}%  ${formatBytes(p.downloaded)} / ${formatBytes(releasedTotal)}  ${p.speedText}"
+                        } else {
+                            "正在连接下载源…  ${p.speedText}"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = style.onCard,
+                        modifier = Modifier.testTag("qh_download_progress"),
+                    )
+                    Text(
+                        text = "自动测速选择最快镜像 · ${p.threads} 线程分段下载，失败自动换源续传",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = style.secondaryText,
+                    )
+                }
+            }
+        }
+
+        if (!downloading && downloadError != null && downloadRelease != null) {
+            val release = downloadRelease!!
+            QuizStyleDialog(
+                title = "下载失败",
+                subtitle = "v${release.version}",
+                confirmText = "重试",
+                onConfirm = { startDownload(release) },
+                dismissText = "取消",
+                onDismiss = { resetDownloadState() },
+                onDismissRequest = { resetDownloadState() },
+            ) {
+                Text(
+                    text = downloadError ?: "未知错误",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = style.secondaryText,
+                )
+            }
+        }
+
+        if (!downloading && downloadDoneFile != null && downloadRelease != null) {
+            val file = downloadDoneFile!!
+            val release = downloadRelease!!
+            QuizStyleDialog(
+                title = if (installPermissionNeeded) "需要安装权限" else "下载完成",
+                subtitle = "v${release.version} · ${formatBytes(file.length())}",
+                confirmText = if (installPermissionNeeded) "去授权并安装" else "立即安装",
+                onConfirm = { tryInstall(file) },
+                dismissText = "稍后",
+                onDismiss = { resetDownloadState() },
+                onDismissRequest = { resetDownloadState() },
+            ) {
+                Text(
+                    text = if (installPermissionNeeded) {
+                        "安装包已下载到本机，但系统尚未允许 QuizHelper 安装应用。请在打开的设置页中允许“安装未知应用”，返回后点击“去授权并安装”。"
+                    } else {
+                        "安装包已下载并通过大小校验，点击“立即安装”将调起系统安装器覆盖安装，原有设置和数据会保留。"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = style.secondaryText,
+                )
             }
         }
 
@@ -534,6 +710,16 @@ private fun SwitchRow(
             onCheckedChange = onChange,
             modifier = if (switchTag != null) Modifier.testTag(switchTag) else Modifier,
         )
+    }
+}
+
+private fun formatBytes(bytes: Long): String {
+    if (bytes <= 0L) return "0 B"
+    return when {
+        bytes >= 1024L * 1024L * 1024L -> String.format(Locale.US, "%.2f GB", bytes / 1073741824f)
+        bytes >= 1024L * 1024L -> String.format(Locale.US, "%.1f MB", bytes / 1048576f)
+        bytes >= 1024L -> String.format(Locale.US, "%.0f KB", bytes / 1024f)
+        else -> "$bytes B"
     }
 }
 
